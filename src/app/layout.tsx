@@ -13,6 +13,13 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://turf-map.com"),
   title,
   description,
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   openGraph: {
     title,
     description,
@@ -25,6 +32,15 @@ export const metadata: Metadata = {
     title,
     description,
   },
+};
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "TURF",
+  alternateName: "TURF — Music Mapped",
+  url: "https://turf-map.com",
+  description,
 };
 
 export const viewport: Viewport = {
@@ -43,6 +59,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // before React hydrates, on purpose, so server/client attributes will
     // legitimately differ here — same technique libraries like next-themes use.
     <html lang="en" className="h-full" suppressHydrationWarning>
+      <head>
+        {/* Warm the connections the map view needs immediately after mount —
+            saves a DNS+TLS round trip off the critical path to first pins/images. */}
+        <link rel="preconnect" href="https://api.mapbox.com" />
+        <link rel="preconnect" href="https://events.mapbox.com" />
+        <link rel="preconnect" href="https://images.unsplash.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://upload.wikimedia.org" crossOrigin="anonymous" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      </head>
       <body className={`${inter.className} h-full overflow-hidden`}>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         {children}
