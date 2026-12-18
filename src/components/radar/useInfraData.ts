@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cellKey, cellsForBBox } from "@/lib/infra/geo";
+import { cellBBox, cellKey, cellsForBBox } from "@/lib/infra/geo";
+import { buildQuery, parseOverpass, type OverpassResponse } from "@/lib/infra/overpass";
 import type { Asset, BBox, InfraCell, PowerLine } from "@/lib/infra/types";
 
 /** Below this zoom a viewport covers too many cells to load on demand. */
@@ -10,6 +11,35 @@ const MAX_CELLS = 16;
 /** Overpass allows few parallel requests per client; stay polite. */
 const CONCURRENCY = 2;
 const RETRY_AFTER_MS = 30_000;
+
+/**
+ * The public Overpass servers drop many connections from cloud/datacenter IPs
+ * (our API route runs on one). The user's own connection usually gets through,
+ * so when the route fails the browser asks Overpass directly.
+ */
+async function fetchCellDirect(key: string): Promise<InfraCell> {
+  const [x, y] = key.split("_").map(Number);
+  const res = await fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    body: new URLSearchParams({ data: buildQuery(cellBBox(x, y)) }),
+  });
+  const text = await res.text();
+  if (!res.ok || !text.trimStart().startsWith("{")) {
+    throw new Error(res.status === 429 ? "Datenquelle überlastet – gleich nochmal" : "Datenquelle nicht erreichbar");
+  }
+  return parseOverpass(JSON.parse(text) as OverpassResponse);
+}
+
+async function fetchCell(key: string): Promise<InfraCell> {
+  try {
+    const res = await fetch(`/api/infra?cell=${key}`);
+    if (res.ok) return (await res.json()) as InfraCell;
+    if (res.status === 400) throw new Error("Ungültiger Kartenausschnitt");
+  } catch (e) {
+    if (e instanceof Error && e.message === "Ungültiger Kartenausschnitt") throw e;
+  }
+  return fetchCellDirect(key);
+}
 
 export interface MapView {
   bbox: BBox;
@@ -72,12 +102,10 @@ export function useInfraData(view: MapView | null): InfraData {
         active.current++;
         inflight.current.add(key);
         setLoading((n) => n + 1);
-        fetch(`/api/infra?cell=${key}`)
-          .then(async (res) => {
-            const body = await res.json();
-            if (!res.ok) throw new Error(body.error ?? `Fehler ${res.status}`);
+        fetchCell(key)
+          .then((cell) => {
             loaded.current.add(key);
-            setCells((prev) => new Map(prev).set(key, body as InfraCell));
+            setCells((prev) => new Map(prev).set(key, cell));
             setError(null);
           })
           .catch((e: unknown) => {
