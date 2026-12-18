@@ -7,10 +7,15 @@ const ONE_DAY = 60 * 60 * 24;
 // Public Overpass instances, tried in order: they are volunteer-run and often busy.
 const OVERPASS_URLS = process.env.OVERPASS_URL
   ? [process.env.OVERPASS_URL]
-  : ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  : [
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/interpreter",
+      "https://overpass.private.coffee/api/interpreter",
+    ];
 
 async function queryOverpass(query: string): Promise<OverpassResponse> {
-  let lastError = "unbekannt";
+  const errors: string[] = [];
+  let lastError = "";
   for (const url of OVERPASS_URLS) {
     try {
       const res = await fetch(url, {
@@ -29,6 +34,7 @@ async function queryOverpass(query: string): Promise<OverpassResponse> {
         const msg = (await res.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
         lastError = `${new URL(url).host} ${res.status}: ${msg}`;
         console.error("[infra] overpass HTTP", lastError);
+        errors.push(lastError);
         continue;
       }
       const text = await res.text();
@@ -37,21 +43,24 @@ async function queryOverpass(query: string): Promise<OverpassResponse> {
         const msg = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
         lastError = `${new URL(url).host}: ${msg}`;
         console.error("[infra] overpass non-JSON", lastError);
+        errors.push(lastError);
         continue;
       }
       const json = JSON.parse(text) as OverpassResponse;
       if (json.remark && /error|timed out/i.test(json.remark)) {
         lastError = `${new URL(url).host}: ${json.remark.slice(0, 120)}`;
         console.error("[infra] overpass remark", lastError);
+        errors.push(lastError);
         continue;
       }
       return json;
     } catch (e) {
       lastError = `${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`;
       console.error("[infra] overpass fetch failed", lastError);
+      errors.push(lastError);
     }
   }
-  throw new Error(lastError);
+  throw new Error(errors.join(" | "));
 }
 
 /**
