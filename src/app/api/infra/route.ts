@@ -65,8 +65,12 @@ export async function GET(request: NextRequest) {
   let json: OverpassResponse;
   try {
     json = await queryOverpass(buildQuery(cellBBox(x, y)));
-  } catch {
-    return Response.json({ error: "Datenquelle gerade nicht erreichbar" }, { status: 503 });
+  } catch (e) {
+    // `detail` only names the Overpass host and its status — safe to expose, handy to debug.
+    return Response.json(
+      { error: "Datenquelle gerade nicht erreichbar", detail: e instanceof Error ? e.message : undefined },
+      { status: 503 },
+    );
   }
   const data = parseOverpass(json);
   return Response.json(data, {
