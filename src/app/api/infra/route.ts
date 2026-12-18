@@ -26,11 +26,20 @@ async function queryOverpass(query: string): Promise<OverpassResponse> {
         cache: "no-store",
       });
       if (!res.ok) {
-        lastError = `${new URL(url).host} ${res.status}`;
-        console.error("[infra] overpass HTTP", lastError, (await res.text()).slice(0, 300));
+        const msg = (await res.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+        lastError = `${new URL(url).host} ${res.status}: ${msg}`;
+        console.error("[infra] overpass HTTP", lastError);
         continue;
       }
-      const json = (await res.json()) as OverpassResponse;
+      const text = await res.text();
+      if (!text.trimStart().startsWith("{")) {
+        // Overpass reports query errors as XML/HTML, whatever output format was asked for.
+        const msg = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+        lastError = `${new URL(url).host}: ${msg}`;
+        console.error("[infra] overpass non-JSON", lastError);
+        continue;
+      }
+      const json = JSON.parse(text) as OverpassResponse;
       if (json.remark && /error|timed out/i.test(json.remark)) {
         lastError = `${new URL(url).host}: ${json.remark.slice(0, 120)}`;
         console.error("[infra] overpass remark", lastError);
