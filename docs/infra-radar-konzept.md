@@ -203,3 +203,22 @@ out center tags;
 - Start nur Deutschland / eine Stadt, oder gleich mehrere Länder?
 - Web-App zuerst (schnell, nutzt dieses Setup) oder direkt native App?
 - Soll es Geld verdienen (Pro-Abo wie Flightradar, z. B. Live-Daten & Export) oder Open Source?
+
+---
+
+## 9. Stand Prototyp (Phase 0)
+
+Läuft unter **`/radar`** in dieser App (später in ein eigenes Repo umziehbar).
+
+| Datei | Aufgabe |
+|---|---|
+| `src/lib/infra/overpass.ts` | Overpass-Abfrage bauen, OSM-Tags → Kategorien & Steckbrief-Fakten |
+| `src/lib/infra/geo.ts` | Entfernung, Richtung, Radarringe, festes 0,1°-Raster |
+| `src/lib/infra/radar.ts` | „In der Nähe“ und „Worauf zeige ich?“ |
+| `src/app/api/infra/route.ts` | `GET /api/infra?cell=134_525` – holt eine Rasterzelle von Overpass, CDN-Cache 24 h |
+| `src/components/radar/*` | Karte, Filter, Radar-Sweep, Kompass-Zeigemodus, Detail-Panel |
+
+- Daten werden ab Zoom 12 zellweise nachgeladen (max. 2 parallel, Overpass-freundlich).
+- Kleine unbenannte Solarflächen (< 500 m²), private Ladepunkte und
+  Trafohäuschen (`minor_distribution`) werden bewusst ausgeblendet.
+- Tests: `npm test`. Andere Overpass-Instanz: Umgebungsvariable `OVERPASS_URL`.
