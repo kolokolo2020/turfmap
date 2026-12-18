@@ -4,7 +4,46 @@ import { buildQuery, parseOverpass, type OverpassResponse } from "@/lib/infra/ov
 
 // Infrastructure barely changes, so one Overpass call per grid cell per day is plenty.
 const ONE_DAY = 60 * 60 * 24;
-const OVERPASS_URL = process.env.OVERPASS_URL ?? "https://overpass-api.de/api/interpreter";
+// Public Overpass instances, tried in order: they are volunteer-run and often busy.
+const OVERPASS_URLS = process.env.OVERPASS_URL
+  ? [process.env.OVERPASS_URL]
+  : ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+
+async function queryOverpass(query: string): Promise<OverpassResponse> {
+  let lastError = "unbekannt";
+  for (const url of OVERPASS_URLS) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "infra-radar-prototype/0.1 (+https://turf-map.com/radar)",
+        },
+        body: new URLSearchParams({ data: query }),
+        signal: AbortSignal.timeout(25_000),
+        // Cached at the CDN via Cache-Control below instead of Next's data cache:
+        // Overpass can answer 200 with a timeout remark, and that must not stick.
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        lastError = `${new URL(url).host} ${res.status}`;
+        console.error("[infra] overpass HTTP", lastError, (await res.text()).slice(0, 300));
+        continue;
+      }
+      const json = (await res.json()) as OverpassResponse;
+      if (json.remark && /error|timed out/i.test(json.remark)) {
+        lastError = `${new URL(url).host}: ${json.remark.slice(0, 120)}`;
+        console.error("[infra] overpass remark", lastError);
+        continue;
+      }
+      return json;
+    } catch (e) {
+      lastError = `${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`;
+      console.error("[infra] overpass fetch failed", lastError);
+    }
+  }
+  throw new Error(lastError);
+}
 
 /**
  * GET /api/infra?cell=133_525
@@ -23,30 +62,11 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "cell out of range" }, { status: 400 });
   }
 
-  const query = buildQuery(cellBBox(x, y));
-  let res: Response;
+  let json: OverpassResponse;
   try {
-    res = await fetch(`${OVERPASS_URL}?data=${encodeURIComponent(query)}`, {
-      headers: { "User-Agent": "infra-radar-prototype/0.1" },
-      signal: AbortSignal.timeout(30_000),
-      // Cached at the CDN via Cache-Control below instead of Next's data cache:
-      // Overpass can answer 200 with a timeout remark, and that must not stick.
-      cache: "no-store",
-    });
+    json = await queryOverpass(buildQuery(cellBBox(x, y)));
   } catch {
-    return Response.json({ error: "Datenquelle nicht erreichbar" }, { status: 503 });
-  }
-  if (!res.ok) {
-    // 429 / 504 are Overpass saying "busy, try again later".
-    return Response.json(
-      { error: `Datenquelle antwortet mit ${res.status}` },
-      { status: res.status === 429 || res.status === 504 ? 503 : 502 },
-    );
-  }
-
-  const json = (await res.json()) as OverpassResponse;
-  if (json.remark && /error|timed out/i.test(json.remark)) {
-    return Response.json({ error: "Datenquelle überlastet" }, { status: 503 });
+    return Response.json({ error: "Datenquelle gerade nicht erreichbar" }, { status: 503 });
   }
   const data = parseOverpass(json);
   return Response.json(data, {
