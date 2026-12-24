@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { distanceKm, filterSites, findSite, nearest, normalize, sectionOf, tourEstimate, directionsUrl } from "../src/lib/hamburg.ts";
+import { distanceKm, filterSites, findSite, nearest, normalize, sectionOf, tourEstimate, directionsUrl, parseMarks, toggleSaved, toggleVisited } from "../src/lib/hamburg.ts";
 import type { Site } from "../src/lib/hamburg.ts";
 import { SITES } from "../src/data/hamburg/sites.ts";
 import { TOURS } from "../src/data/hamburg/tours.ts";
@@ -61,6 +61,18 @@ test("tours: known stops, no Bundeswehr sites, sensible lengths", () => {
     const { km } = tourEstimate(stops as Site[], t.mode);
     assert.ok(km > 0 && km <= (t.mode === "walking" ? 12 : 200), `${t.id} ${km} km`);
   }
+});
+
+test("marks: saving, ticking off and broken storage", () => {
+  let m = toggleSaved({}, "a");
+  assert.deepEqual(m, { a: false });
+  m = toggleVisited(m, "a");
+  m = toggleVisited(m, "b");
+  assert.deepEqual(m, { a: true, b: true });
+  assert.deepEqual(toggleVisited(m, "b"), { a: true, b: false });
+  assert.deepEqual(toggleSaved(m, "a"), { b: true });
+  assert.deepEqual(parseMarks(JSON.stringify(m)), m);
+  for (const bad of [null, "", "kaputt", "[1]", "null", '{"a":1}']) assert.deepEqual(parseMarks(bad), {});
 });
 
 test("directionsUrl keeps the order of the stops", () => {

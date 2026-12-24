@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import Zeichen from "@/components/hamburg/Zeichen";
+import Vertonung from "@/components/hamburg/Vertonung";
 import PegelDemo from "@/components/hamburg/PegelDemo";
 import { CATEGORIES } from "@/lib/hamburg";
 import type { Category } from "@/lib/hamburg";
@@ -72,6 +73,16 @@ export default function DesignPage() {
           <ul className="sk-signs">
             {(Object.keys(CATEGORIES) as Category[]).map((c) => (
               <li key={c}><Zeichen category={c} size={48} />{CATEGORIES[c].label}</li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <h2 className="sk-title">Ansichten</h2>
+          <p>Orte ohne Foto bekommen eine Küstenansicht, wie sie am Rand alter Seekarten stand. Sie zeigt die Art des Ortes, nie den Ort selbst.</p>
+          <ul className="sk-views">
+            {(Object.keys(CATEGORIES) as Category[]).map((c) => (
+              <li key={c}><div className="sk-photo"><Vertonung category={c} /></div>{CATEGORIES[c].one}</li>
             ))}
           </ul>
         </section>

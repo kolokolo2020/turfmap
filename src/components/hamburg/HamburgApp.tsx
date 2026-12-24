@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, List, LocateFixed, Maximize, Moon, Navigation, Search, Sun, X } from "lucide-react";
+import { ArrowLeft, Bookmark, Check, List, LocateFixed, Maximize, Moon, Navigation, Search, Sun, X } from "lucide-react";
 import { SITES } from "@/data/hamburg/sites";
 import { TOURS } from "@/data/hamburg/tours";
+import { useMarks } from "@/hooks/useMarks";
 import { useTheme } from "@/hooks/useTheme";
 import { CATEGORIES, SECTIONS, directionsUrl, filterSites, findSite, nearest, sectionOf, tourEstimate } from "@/lib/hamburg";
-import type { Category, LatLng, Section, Tour } from "@/lib/hamburg";
+import type { Category, LatLng, Section, Site, Tour } from "@/lib/hamburg";
 import HamburgMap from "./HamburgMap";
 import Pegel from "./Pegel";
 import SitePanel from "./SitePanel";
@@ -44,7 +45,8 @@ export default function HamburgApp() {
   const [year, setYear] = useState(THIS_YEAR);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(() => linked("ort"));
-  const [listOpen, setListOpen] = useState(false);
+  const [open, setOpen] = useState<"orte" | "merkliste" | null>(null);
+  const { marks } = useMarks();
   const [position, setPosition] = useState<LatLng | null>(null);
   const [notice, setNotice] = useState("");
   const [resetKey, setResetKey] = useState(0);
@@ -78,7 +80,7 @@ export default function HamburgApp() {
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
-    if (id) setListOpen(false);
+    if (id) setOpen(null);
   }, []);
 
   useEffect(() => {
@@ -94,7 +96,7 @@ export default function HamburgApp() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setSelectedId(null);
-      setListOpen(false);
+      setOpen(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -109,8 +111,19 @@ export default function HamburgApp() {
     setYear(THIS_YEAR);
     if (next !== "touren") return;
     setQuery("");
-    setListOpen(false);
+    setOpen(null);
   };
+
+  // From the saved list: show the place in its own section, whatever is open.
+  const goTo = (site: Site) => {
+    setView(sectionOf(site));
+    setTourId(null);
+    setCategory("alle");
+    setYear(THIS_YEAR);
+    setQuery("");
+    select(site.id);
+  };
+  const saved = SITES.filter((s) => s.id in marks).sort((a, b) => a.name.localeCompare(b.name, "de"));
 
   const openTour = (id: string | null) => {
     setTourId(id);
@@ -127,7 +140,7 @@ export default function HamburgApp() {
         setPosition({ lat: p.coords.latitude, lng: p.coords.longitude });
         setNotice("");
         setSelectedId(null);
-        setListOpen(true);
+        setOpen("orte");
       },
       (err) =>
         setNotice(
@@ -177,7 +190,7 @@ export default function HamburgApp() {
             <Search size={18} aria-hidden="true" />
             <input
               value={query}
-              onChange={(e) => { if (touring) openView("heute"); setQuery(e.target.value); setListOpen(true); setNotice(""); }}
+              onChange={(e) => { if (touring) openView("heute"); setQuery(e.target.value); setOpen("orte"); setNotice(""); }}
               placeholder="Ort oder Stadt suchen"
               aria-label="Ort oder Stadt suchen"
             />
@@ -197,10 +210,13 @@ export default function HamburgApp() {
 
         <div className="sk-tools">
           {!touring && (
-            <button onClick={() => { setListOpen((o) => !o); setSelectedId(null); }} aria-label="Liste anzeigen" title="Liste anzeigen" aria-expanded={listOpen} className="sk-round">
+            <button onClick={() => { setOpen((o) => (o === "orte" ? null : "orte")); setSelectedId(null); }} aria-label="Liste anzeigen" title="Liste anzeigen" aria-expanded={open === "orte"} className="sk-round">
               <List size={18} />
             </button>
           )}
+          <button onClick={() => { setOpen((o) => (o === "merkliste" ? null : "merkliste")); setSelectedId(null); }} aria-label="Merkliste" title="Merkliste" aria-expanded={open === "merkliste"} className="sk-round">
+            <Bookmark size={18} />
+          </button>
           <button onClick={locate} aria-label="Orte in meiner Nähe" title="Orte in meiner Nähe" className="sk-round">
             <LocateFixed size={18} />
           </button>
@@ -219,7 +235,31 @@ export default function HamburgApp() {
           </p>
         )}
 
-        {touring && (
+        {open === "merkliste" && (
+          <section aria-label="Merkliste" className="sk-sheet sk-list">
+            <div className="sk-list-head">
+              <h2 className="sk-title">Merkliste</h2>
+              <p className="sk-soft">
+                {saved.length === 0
+                  ? "Noch leer. Öffne einen Ort und tippe auf „Merken“."
+                  : `${saved.filter((s) => marks[s.id]).length} von ${saved.length} besucht. Nur in diesem Browser gespeichert.`}
+              </p>
+            </div>
+            <ul>
+              {saved.map((s) => (
+                <li key={s.id}>
+                  <button onClick={() => goTo(s)}>
+                    <Zeichen category={s.category} />
+                    <span><strong>{s.name}</strong><small>{s.place}</small></span>
+                    {marks[s.id] && <Check size={18} className="sk-done" role="img" aria-label="Besucht" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {touring && open !== "merkliste" && (
           <section aria-label="Touren" className="sk-sheet sk-list sk-tour">
             {tour && stops ? (
               <>
@@ -257,7 +297,7 @@ export default function HamburgApp() {
           </section>
         )}
 
-        {listOpen && !touring && (
+        {open === "orte" && !touring && (
           <section aria-label="Orte" className="sk-sheet sk-list">
             {rows.length === 0 ? (
               <div className="sk-list-head">
@@ -282,6 +322,7 @@ export default function HamburgApp() {
                   <button onClick={() => select(site.id)}>
                     <Zeichen category={site.category} />
                     <span><strong>{site.name}</strong><small>{site.place}</small></span>
+                    {marks[site.id] && <Check size={18} className="sk-done" role="img" aria-label="Besucht" />}
                     {km !== null && <span className="sk-count">{formatKm(km)}</span>}
                   </button>
                 </li>

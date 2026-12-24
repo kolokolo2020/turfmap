@@ -121,6 +121,29 @@ export function directionsUrl(stops: LatLng[], mode: Tour["mode"]): string {
   return `https://www.google.com/maps/dir/?${q}`;
 }
 
+// Saved places: site id -> already visited?
+export type Marks = Record<string, boolean>;
+
+export function parseMarks(raw: string | null): Marks {
+  try {
+    const data: unknown = JSON.parse(raw ?? "{}");
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+    return Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === "boolean"));
+  } catch {
+    return {};
+  }
+}
+
+export function toggleSaved(marks: Marks, id: string): Marks {
+  if (!(id in marks)) return { ...marks, [id]: false };
+  return Object.fromEntries(Object.entries(marks).filter(([k]) => k !== id));
+}
+
+// Ticking a place off also saves it.
+export function toggleVisited(marks: Marks, id: string): Marks {
+  return { ...marks, [id]: !marks[id] };
+}
+
 export function findSite(sites: Site[], id: string | null): Site | null {
   return sites.find((s) => s.id === id) ?? null;
 }

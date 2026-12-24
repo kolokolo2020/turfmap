@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, Check, Navigation, PersonStanding, Share2, X } from "lucide-react";
-import { CATEGORIES, VISIT_LABELS } from "@/lib/hamburg";
+import { ArrowLeft, ArrowRight, Bookmark, Check, Navigation, PersonStanding, Share2, X } from "lucide-react";
+import { useMarks } from "@/hooks/useMarks";
+import { CATEGORIES, VISIT_LABELS, toggleSaved, toggleVisited } from "@/lib/hamburg";
 import type { Site } from "@/lib/hamburg";
+import Vertonung from "./Vertonung";
 import Zeichen from "./Zeichen";
 
 interface Props {
@@ -16,6 +18,8 @@ interface Props {
 export default function SitePanel({ site, stop, onClose }: Props) {
   const [imgFailed, setImgFailed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const { marks, update } = useMarks();
+  const photo = imgFailed ? undefined : site.image;
   const active = site.category === "bundeswehr";
   const coords = `${site.lat},${site.lng}`;
 
@@ -35,11 +39,13 @@ export default function SitePanel({ site, stop, onClose }: Props) {
         <X size={18} />
       </button>
 
-      {site.image && !imgFailed && (
-        <div className="sk-photo">
-          <Image src={site.image.src} alt={site.name} fill unoptimized sizes="372px" className="object-cover" onError={() => setImgFailed(true)} />
-        </div>
-      )}
+      <div className="sk-photo">
+        {photo ? (
+          <Image src={photo.src} alt={site.name} fill unoptimized sizes="372px" className="object-cover" onError={() => setImgFailed(true)} />
+        ) : (
+          <Vertonung category={site.category} />
+        )}
+      </div>
 
       <div className="sk-body">
         <div>
@@ -67,6 +73,12 @@ export default function SitePanel({ site, stop, onClose }: Props) {
         <div className="sk-actions">
           {!active && (
             <>
+              <button className="sk-button" aria-pressed={site.id in marks} onClick={() => update((m) => toggleSaved(m, site.id))}>
+                <Bookmark size={16} />{site.id in marks ? "Gemerkt" : "Merken"}
+              </button>
+              <button className="sk-button" aria-pressed={!!marks[site.id]} onClick={() => update((m) => toggleVisited(m, site.id))}>
+                <Check size={16} />Besucht
+              </button>
               <a className="sk-button" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${coords}`}>
                 <Navigation size={16} />Route
               </a>
@@ -83,11 +95,11 @@ export default function SitePanel({ site, stop, onClose }: Props) {
 
         <p className="sk-credit">
           <a className="sk-link" href={site.source} target="_blank" rel="noopener noreferrer">Quelle öffnen</a>
-          {site.image && !imgFailed && (
-            <>
-              <br />
-              <a className="sk-link" href={site.image.page} target="_blank" rel="noopener noreferrer">Foto: {site.image.credit}</a>
-            </>
+          <br />
+          {photo ? (
+            <a className="sk-link" href={photo.page} target="_blank" rel="noopener noreferrer">Foto: {photo.credit}</a>
+          ) : (
+            <span className="sk-soft">Zeichnung: Beispielbild, zeigt nicht diesen Ort</span>
           )}
         </p>
       </div>
