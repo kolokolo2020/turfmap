@@ -3,29 +3,29 @@
 import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { CATEGORIES } from "@/lib/hamburg";
+import { PALETTE } from "@/lib/hamburg-design";
+import { chartImages, chartStyle } from "./chartStyle";
 import type { LatLng, Site } from "@/lib/hamburg";
 import type { Theme } from "@/hooks/useTheme";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
-const STYLES: Record<Theme, string> = {
-  dark: "mapbox://styles/mapbox/dark-v11",
-  light: "mapbox://styles/mapbox/light-v11",
-};
+// Keeps the map centred in the area the interface leaves free.
+const freeArea = () =>
+  window.innerWidth < 768
+    ? { top: 104, bottom: 72, left: 0, right: 0 }
+    : { top: 0, bottom: 0, left: 424, right: 0 };
 const HOME = { center: [9.99, 53.6] as [number, number], zoom: 8.4 };
 
 const SOURCE = "hh-sites";
 const PINS = "hh-pins";
 const CLUSTERS = "hh-clusters";
-const COUNTS = "hh-counts";
-const LABELS = "hh-labels";
 
 function toGeoJSON(sites: Site[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {
     type: "FeatureCollection",
     features: sites.map((s) => ({
       type: "Feature",
-      properties: { id: s.id, name: s.name, color: CATEGORIES[s.category].color },
+      properties: { id: s.id, name: s.name, category: s.category },
       geometry: { type: "Point", coordinates: [s.lng, s.lat] },
     })),
   };
@@ -59,7 +59,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
     mapboxgl.accessToken = TOKEN;
     const map = new mapboxgl.Map({
       container: container.current,
-      style: STYLES[styleRef.current],
+      style: chartStyle(styleRef.current),
       ...HOME,
       minZoom: 6.5,
       maxZoom: 17,
@@ -75,6 +75,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
       },
     });
     mapRef.current = map;
+    map.setPadding(freeArea());
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-left");
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "bottom-left");
 
@@ -86,58 +87,44 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
         clusterMaxZoom: 12,
         clusterRadius: 40,
       });
+      for (const { id, data, pixelRatio } of chartImages(styleRef.current)) {
+        if (!map.hasImage(id)) map.addImage(id, data, { pixelRatio });
+      }
+      const p = PALETTE[styleRef.current];
       map.addLayer({
         id: PINS,
-        type: "circle",
-        source: SOURCE,
-        filter: ["!", ["has", "point_count"]],
-        paint: {
-          "circle-radius": 8,
-          "circle-color": ["get", "color"],
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2,
-        },
-      });
-      map.addLayer({
-        id: CLUSTERS,
-        type: "circle",
-        source: SOURCE,
-        filter: ["has", "point_count"],
-        paint: {
-          "circle-radius": ["step", ["get", "point_count"], 15, 5, 19, 15, 24],
-          "circle-color": "#4b5a3c",
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2,
-        },
-      });
-      const font = ["DIN Pro Medium", "Arial Unicode MS Bold"];
-      map.addLayer({
-        id: COUNTS,
         type: "symbol",
         source: SOURCE,
-        filter: ["has", "point_count"],
-        layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 12, "text-font": font },
-        paint: { "text-color": "#ffffff" },
-      });
-      const dark = styleRef.current === "dark";
-      map.addLayer({
-        id: LABELS,
-        type: "symbol",
-        source: SOURCE,
-        minzoom: 9,
         filter: ["!", ["has", "point_count"]],
         layout: {
-          "text-field": ["get", "name"],
-          "text-size": 11,
-          "text-font": font,
-          "text-offset": [0, 1.2],
+          "icon-image": ["concat", "sign-", ["get", "category"]],
+          "icon-allow-overlap": true,
+          "text-field": ["step", ["zoom"], "", 9, ["get", "name"]],
+          "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
+          "text-size": 12,
+          "text-offset": [0, 2],
           "text-anchor": "top",
+          "text-optional": true,
         },
-        paint: {
-          "text-color": dark ? "#f0ede8" : "#17150f",
-          "text-halo-color": dark ? "#0a0a0a" : "#ffffff",
-          "text-halo-width": 1.5,
+        paint: { "text-color": p.ink, "text-halo-color": p.paper, "text-halo-width": 1.6 },
+      });
+      // Groups read like depth soundings: a plain italic number in a ring.
+      map.addLayer({
+        id: CLUSTERS,
+        type: "symbol",
+        source: SOURCE,
+        filter: ["has", "point_count"],
+        layout: {
+          "icon-image": "sounding",
+          "icon-size": ["step", ["get", "point_count"], 0.9, 5, 1.1, 15, 1.35],
+          "icon-allow-overlap": true,
+          "text-field": ["get", "point_count_abbreviated"],
+          "text-font": ["DIN Pro Bold Italic", "Arial Unicode MS Bold"],
+          "text-size": ["step", ["get", "point_count"], 14, 5, 17, 15, 20],
+          "text-allow-overlap": true,
+          "text-ignore-placement": true,
         },
+        paint: { "text-color": p.ink },
       });
       setStyleVersion((v) => v + 1);
     });
@@ -176,7 +163,8 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
   useEffect(() => {
     if (styleRef.current === theme) return;
     styleRef.current = theme;
-    mapRef.current?.setStyle(STYLES[theme]);
+    // diff: false forces a full reload, so "style.load" re-adds our layers.
+    mapRef.current?.setStyle(chartStyle(theme), { diff: false } as Parameters<mapboxgl.Map["setStyle"]>[1]);
   }, [theme]);
 
   // Filtering replaces the data, so cluster counts only include visible sites.
@@ -189,8 +177,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
     const map = mapRef.current;
     if (!map || !styleVersion || !selected) return;
     const el = document.createElement("div");
-    el.className = "hh-selected";
-    el.style.borderColor = CATEGORIES[selected.category].color;
+    el.className = "sk-fix";
     const marker = new mapboxgl.Marker({ element: el }).setLngLat([selected.lng, selected.lat]).addTo(map);
     return () => { marker.remove(); };
   }, [selected, styleVersion]);
@@ -202,7 +189,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
       center: [selected.lng, selected.lat],
       zoom: selected.category === "bundeswehr" ? 11 : 13.5,
       // Keep the pin clear of the bottom sheet (phone) or side panel (desktop).
-      offset: narrow ? [0, -window.innerHeight * 0.22] : [-190, 0],
+      offset: narrow ? [0, 36 - window.innerHeight * 0.31] : [-194, 0],
       duration: 900,
     });
   }, [selected]);
@@ -215,7 +202,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
     const map = mapRef.current;
     if (!map || !position) return;
     const el = document.createElement("div");
-    el.className = "hh-position";
+    el.className = "sk-position";
     el.setAttribute("aria-label", "Dein Standort");
     const marker = new mapboxgl.Marker({ element: el }).setLngLat([position.lng, position.lat]).addTo(map);
     return () => { marker.remove(); };
@@ -223,7 +210,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
 
   if (!TOKEN) {
     return (
-      <div className="w-full h-full flex items-center justify-center p-6 text-center text-sm">
+      <div className="sk-empty">
         Die Karte braucht einen Mapbox-Schlüssel (NEXT_PUBLIC_MAPBOX_TOKEN).
       </div>
     );

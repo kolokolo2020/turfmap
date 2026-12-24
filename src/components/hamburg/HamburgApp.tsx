@@ -4,14 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { List, LocateFixed, Maximize, Moon, Search, Sun, X } from "lucide-react";
 import { SITES } from "@/data/hamburg/sites";
 import { useTheme } from "@/hooks/useTheme";
-import { CATEGORIES, MIN_YEAR, filterSites, findSite, nearest } from "@/lib/hamburg";
+import { CATEGORIES, filterSites, findSite, nearest } from "@/lib/hamburg";
 import type { Category, LatLng } from "@/lib/hamburg";
 import HamburgMap from "./HamburgMap";
+import Pegel from "./Pegel";
 import SitePanel from "./SitePanel";
+import Zeichen from "./Zeichen";
 
 const THIS_YEAR = new Date().getFullYear();
-const chip = { background: "var(--panel-glass)", border: "1px solid var(--chip-border)", backdropFilter: "blur(10px)" };
-const roundButton = "shrink-0 w-10 h-10 rounded-full flex items-center justify-center";
+const KEYS = Object.keys(CATEGORIES) as Category[];
 
 function formatKm(km: number) {
   return `${km.toLocaleString("de-DE", { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
@@ -29,6 +30,8 @@ export default function HamburgApp() {
   const [resetKey, setResetKey] = useState(0);
 
   const visible = useMemo(() => filterSites(SITES, { category, year, query }), [category, year, query]);
+  // What each legend row would show under the current year and search.
+  const inTime = useMemo(() => filterSites(SITES, { category: "alle", year, query }), [year, query]);
   // Looked up in the visible set, so filtering a site out also closes its panel.
   const selected = findSite(visible, selectedId);
   const shownId = selected?.id ?? null;
@@ -91,8 +94,16 @@ export default function HamburgApp() {
     setQuery("");
   };
 
+  const legendRow = (key: Category | "alle", label: string, count: number) => (
+    <button key={key} onClick={() => setCategory(key)} aria-pressed={category === key} aria-label={`${label}, ${count} Orte`}>
+      {key !== "alle" && <Zeichen category={key} />}
+      {label}
+      <span className="sk-count">{count}</span>
+    </button>
+  );
+
   return (
-    <div className="relative w-full h-full overflow-hidden">
+    <>
       <HamburgMap
         sites={visible}
         selected={selected}
@@ -102,75 +113,68 @@ export default function HamburgApp() {
         onSelect={select}
       />
 
-      <header className="absolute z-20 top-0 left-0 right-0 md:right-auto md:w-[430px] p-3 md:p-4 flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <label className="flex-1 min-w-0 h-10 flex items-center gap-2 px-3.5 rounded-full" style={chip}>
-            <Search className="w-4 h-4 shrink-0" style={{ color: "var(--fg2)" }} aria-hidden="true" />
+      <Pegel sites={SITES} year={year} maxYear={THIS_YEAR} onChange={setYear} />
+
+      <header className="sk-head">
+        <div className="sk-sheet sk-cartouche">
+          <h1 className="sk-title">Militärorte in und um Hamburg</h1>
+          <label className="sk-search">
+            <Search size={18} aria-hidden="true" />
             <input
               value={query}
               onChange={(e) => { setQuery(e.target.value); setListOpen(true); setNotice(""); }}
               placeholder="Ort oder Stadt suchen"
               aria-label="Ort oder Stadt suchen"
-              className="w-full bg-transparent outline-none text-base md:text-sm placeholder:text-[var(--fg2)]"
             />
-            {query && (
-              <button onClick={() => setQuery("")} aria-label="Suche leeren"><X className="w-4 h-4" /></button>
-            )}
+            {query && <button onClick={() => setQuery("")} aria-label="Suche leeren"><X size={18} /></button>}
           </label>
-          <button onClick={() => { setListOpen((o) => !o); setSelectedId(null); }} aria-label="Liste anzeigen" aria-expanded={listOpen} className={roundButton} style={chip}>
-            <List className="w-4 h-4" />
-          </button>
-          <button onClick={toggleTheme} aria-label={theme === "dark" ? "Helles Design" : "Dunkles Design"} className={roundButton} style={chip}>
-            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          <div role="group" aria-label="Kategorie" className="sk-legend">
+            {legendRow("alle", "Alle", inTime.length)}
+            {KEYS.map((k) => legendRow(k, CATEGORIES[k].label, inTime.filter((s) => s.category === k).length))}
+          </div>
         </div>
 
-        <div role="group" aria-label="Kategorie" className="flex flex-nowrap md:flex-wrap gap-1.5 overflow-x-auto -mx-3 px-3 md:mx-0 md:px-0">
-          {(["alle", ...Object.keys(CATEGORIES)] as (Category | "alle")[]).map((key) => {
-            const on = category === key;
-            return (
-              <button
-                key={key}
-                onClick={() => setCategory(key)}
-                aria-pressed={on}
-                className="shrink-0 h-8 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold"
-                style={on ? { background: "var(--fg)", color: "var(--bg)", border: "1px solid var(--fg)" } : chip}
-              >
-                {key !== "alle" && <span className="w-2 h-2 rounded-full" style={{ background: CATEGORIES[key].color }} />}
-                {key === "alle" ? "Alle" : CATEGORIES[key].label}
-              </button>
-            );
-          })}
+        <div className="sk-tools">
+          <button onClick={() => { setListOpen((o) => !o); setSelectedId(null); }} aria-label="Liste anzeigen" title="Liste anzeigen" aria-expanded={listOpen} className="sk-round">
+            <List size={18} />
+          </button>
+          <button onClick={locate} aria-label="Orte in meiner Nähe" title="Orte in meiner Nähe" className="sk-round">
+            <LocateFixed size={18} />
+          </button>
+          <button onClick={() => { setSelectedId(null); setResetKey((k) => k + 1); }} aria-label="Ganze Karte zeigen" title="Ganze Karte zeigen" className="sk-round">
+            <Maximize size={18} />
+          </button>
+          <button onClick={toggleTheme} aria-label={theme === "dark" ? "Tagkarte" : "Nachtkarte"} title={theme === "dark" ? "Tagkarte" : "Nachtkarte"} className="sk-round">
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
         </div>
 
         {notice && (
-          <p role="status" className="px-3.5 py-2.5 rounded-lg text-sm flex items-start gap-2" style={{ background: "var(--panel)", border: "1px solid var(--border)" }}>
-            <span className="flex-1">{notice}</span>
-            <button onClick={() => setNotice("")} aria-label="Hinweis schließen"><X className="w-4 h-4" /></button>
+          <p role="status" className="sk-sheet sk-notice">
+            <span>{notice}</span>
+            <button onClick={() => setNotice("")} aria-label="Hinweis schließen"><X size={18} /></button>
           </p>
         )}
 
         {listOpen && (
-          <section aria-label="Orte" className="rounded-xl overflow-y-auto max-h-[52dvh]" style={{ background: "var(--panel)", border: "1px solid var(--border)" }}>
-            <p className="px-4 pt-3 pb-1 text-xs" style={{ color: "var(--fg2)" }}>
-              {visible.length} {visible.length === 1 ? "Ort" : "Orte"}{position && ", nächster zuerst"}
-            </p>
-            {rows.length === 0 && (
-              <div className="px-4 pb-4 pt-1 text-sm">
+          <section aria-label="Orte" className="sk-sheet sk-list">
+            {rows.length === 0 ? (
+              <div className="sk-list-head">
                 <p>Keine Orte gefunden.</p>
-                <button onClick={showAll} className="mt-2 underline font-semibold">Suche und Filter zurücksetzen</button>
+                <button onClick={showAll} className="sk-link">Suche und Filter zurücksetzen</button>
               </div>
+            ) : (
+              <p className="sk-list-head sk-soft">
+                {visible.length} {visible.length === 1 ? "Ort" : "Orte"}{position && ", nächster zuerst"}
+              </p>
             )}
             <ul>
               {rows.map(({ site, km }) => (
                 <li key={site.id}>
-                  <button onClick={() => select(site.id)} className="hover-surface w-full px-4 py-2.5 flex items-center gap-3 text-left">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: CATEGORIES[site.category].color }} />
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-semibold truncate">{site.name}</span>
-                      <span className="block text-xs truncate" style={{ color: "var(--fg2)" }}>{site.place}</span>
-                    </span>
-                    {km !== null && <span className="text-xs tabular-nums" style={{ color: "var(--fg2)" }}>{formatKm(km)}</span>}
+                  <button onClick={() => select(site.id)}>
+                    <Zeichen category={site.category} />
+                    <span><strong>{site.name}</strong><small>{site.place}</small></span>
+                    {km !== null && <span className="sk-count">{formatKm(km)}</span>}
                   </button>
                 </li>
               ))}
@@ -179,34 +183,7 @@ export default function HamburgApp() {
         )}
       </header>
 
-      <div className="absolute z-20 bottom-24 md:bottom-6 right-3 md:right-4 flex flex-col gap-2">
-        <button onClick={locate} aria-label="Orte in meiner Nähe" title="Orte in meiner Nähe" className={roundButton} style={chip}>
-          <LocateFixed className="w-4 h-4" />
-        </button>
-        <button onClick={() => { setSelectedId(null); setResetKey((k) => k + 1); }} aria-label="Ganze Karte zeigen" title="Ganze Karte zeigen" className={roundButton} style={chip}>
-          <Maximize className="w-4 h-4" />
-        </button>
-      </div>
-
-      <div className="absolute z-20 bottom-5 left-14 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-96 px-4 py-2.5 rounded-xl" style={chip}>
-        <label className="flex flex-col gap-2 text-xs font-semibold">
-          <span className="flex justify-between">
-            <span>Entstanden bis</span>
-            <span className="tabular-nums">{year === THIS_YEAR ? "heute" : year}</span>
-          </span>
-          <input
-            type="range"
-            min={MIN_YEAR}
-            max={THIS_YEAR}
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
-            aria-valuetext={year === THIS_YEAR ? "heute" : String(year)}
-            className="hh-range w-full"
-          />
-        </label>
-      </div>
-
       {selected && <SitePanel key={selected.id} site={selected} onClose={() => setSelectedId(null)} />}
-    </div>
+    </>
   );
 }

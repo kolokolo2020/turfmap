@@ -15,8 +15,7 @@ export const metadata: Metadata = {
 
 export default function HamburgPage() {
   return (
-    <main lang="de" className="relative w-full h-full">
-      <h1 className="sr-only">Militärorte in und um Hamburg</h1>
+    <main className="w-full h-full">
       <HamburgLoader />
     </main>
   );

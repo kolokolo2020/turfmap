@@ -30,12 +30,12 @@ export interface SiteFilter {
   query: string;
 }
 
-export const CATEGORIES: Record<Category, { label: string; color: string }> = {
-  bunker: { label: "Bunker", color: "#e0a53a" },
-  museum: { label: "Museen", color: "#4fa3d9" },
-  bundeswehr: { label: "Bundeswehr", color: "#7fa650" },
-  historisch: { label: "Historisch", color: "#c9784a" },
-  gedenkort: { label: "Gedenkorte", color: "#a99bd6" },
+export const CATEGORIES: Record<Category, { label: string; one: string }> = {
+  bunker: { label: "Bunker", one: "Bunker" },
+  museum: { label: "Museen", one: "Museum" },
+  bundeswehr: { label: "Bundeswehr", one: "Bundeswehr-Standort" },
+  historisch: { label: "Historisch", one: "Historischer Ort" },
+  gedenkort: { label: "Gedenkorte", one: "Gedenkort" },
 };
 
 export const VISIT_LABELS: Record<Visit, string> = {
