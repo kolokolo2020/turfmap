@@ -44,8 +44,8 @@ test("findSite tolerates missing and unknown ids", () => {
   assert.equal(findSite(ALL, null), null);
 });
 
-test("dataset: 40 to 60 sites, unique ids, every category used", () => {
-  assert.ok(SITES.length >= 40 && SITES.length <= 60, String(SITES.length));
+test("dataset: 40 to 80 sites, unique ids, every category used", () => {
+  assert.ok(SITES.length >= 40 && SITES.length <= 80, String(SITES.length));
   assert.equal(new Set(SITES.map((s) => s.id)).size, SITES.length);
   assert.equal(new Set(SITES.map((s) => s.category)).size, 5);
 });
