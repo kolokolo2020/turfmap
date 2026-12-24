@@ -4,7 +4,8 @@ Vorbild ist die deutsche Seekarte. Lebende Übersicht: `/hamburg/design`.
 
 ## Regeln
 - **Farben** stehen nur in `src/lib/hamburg-design.ts`. CSS-Variablen, Kartenstil und Kartenzeichen werden daraus erzeugt.
-- **Magenta** nur für Auswahl, Fokus und Links. **Lattengelb** nur für den Pegel.
+- **Alte Karte:** „Historische Orte“ nutzt eigene Paletten (`light-alt`, `dark-alt`) und die Kurslinien einer Windrose. Alles andere bleibt gleich.
+- **Magenta** nur für Auswahl, Fokus, Links und die Linie der offenen Tour. **Lattengelb** nur für den Pegel.
 - **Zeichen:** eine Form je Kategorie. Farbe ist nie das einzige Merkmal.
 - **Schrift:** Besley 800 für Namen, Besley kursiv nur für Zahlen, Barlow für alles andere. Auf der Karte stehen Landnamen gerade und Gewässernamen kursiv.
 - **Flächen:** flach, Tuschelinie, Radius 2 px. Keine Schatten, kein Glas, keine Verläufe. Rund sind nur Kartenwerkzeuge.

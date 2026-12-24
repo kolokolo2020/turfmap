@@ -3,7 +3,8 @@
 // Mapbox style and the map symbols are all derived from it.
 import type { Category } from "./hamburg.ts";
 
-export type ChartTheme = "light" | "dark";
+// "-alt" is the old, yellowed chart behind the historical places.
+export type ChartTheme = "light" | "dark" | "light-alt" | "dark-alt";
 
 export interface Palette {
   land: string;      // chart buff
@@ -69,6 +70,50 @@ export const PALETTE: Record<ChartTheme, Palette> = {
       gedenkort: "#cfa3ee",
     },
   },
+  "light-alt": {
+    land: "#ecdcb4",
+    town: "#dcc196",
+    green: "#d3cf9c",
+    water: "#cdd6be",
+    shallow: "#e0e3c8",
+    paper: "#fbf3dc",
+    ink: "#3a2616",
+    inkSoft: "#6b513a",
+    line: "#cbb58c",
+    magenta: "#9c1650",
+    onMagenta: "#ffffff",
+    staff: "#e0b65a",
+    staffMark: "#3a2616",
+    category: {
+      bunker: "#463f38",
+      museum: "#1d5a70",
+      bundeswehr: "#3d5f2a",
+      historisch: "#93380f",
+      gedenkort: "#63306f",
+    },
+  },
+  "dark-alt": {
+    land: "#2c2216",
+    town: "#3f301e",
+    green: "#2c2e1b",
+    water: "#15231f",
+    shallow: "#22352f",
+    paper: "#20170f",
+    ink: "#f0dcb0",
+    inkSoft: "#bda883",
+    line: "#5a4630",
+    magenta: "#ff93c0",
+    onMagenta: "#2b0719",
+    staff: "#c79a42",
+    staffMark: "#20170f",
+    category: {
+      bunker: "#dcd3c4",
+      museum: "#84c3d6",
+      bundeswehr: "#a9c97c",
+      historisch: "#f2a06a",
+      gedenkort: "#d3a8dc",
+    },
+  },
 };
 
 // Symbols on a 24×24 grid, filled with the even-odd rule. Shape alone
@@ -93,7 +138,13 @@ function vars(p: Palette): string {
 }
 
 export function paletteCss(): string {
-  return `.seekarte{${vars(PALETTE.dark)}}:root[data-theme="light"] .seekarte{${vars(PALETTE.light)}}`;
+  const rules: [string, ChartTheme][] = [
+    [".seekarte", "dark"],
+    [':root[data-theme="light"] .seekarte', "light"],
+    ['.sk-app[data-chart="alt"]', "dark-alt"],
+    [':root[data-theme="light"] .sk-app[data-chart="alt"]', "light-alt"],
+  ];
+  return rules.map(([selector, theme]) => `${selector}{${vars(PALETTE[theme])}}`).join("");
 }
 
 // WCAG contrast ratio of two #rrggbb colours.

@@ -4,21 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { PALETTE } from "@/lib/hamburg-design";
-import { chartImages, chartStyle } from "./chartStyle";
+import { ROSE, chartImages, chartStyle } from "./chartStyle";
+import type { ChartTheme } from "@/lib/hamburg-design";
 import type { LatLng, Site } from "@/lib/hamburg";
-import type { Theme } from "@/hooks/useTheme";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
 // Keeps the map centred in the area the interface leaves free.
 const freeArea = () =>
   window.innerWidth < 768
-    ? { top: 104, bottom: 72, left: 0, right: 0 }
+    ? { top: 150, bottom: 72, left: 0, right: 0 }
     : { top: 0, bottom: 0, left: 424, right: 0 };
 const HOME = { center: [9.99, 53.6] as [number, number], zoom: 8.4 };
 
 const SOURCE = "hh-sites";
 const PINS = "hh-pins";
 const CLUSTERS = "hh-clusters";
+const TOUR = "hh-tour";
+const TOUR_PINS = "hh-tour-pins";
 
 function toGeoJSON(sites: Site[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {
@@ -31,16 +33,32 @@ function toGeoJSON(sites: Site[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
   };
 }
 
+// The stops of a tour, numbered, plus the course line that joins them.
+function tourGeoJSON(stops: Site[]): GeoJSON.FeatureCollection {
+  const pins = toGeoJSON(stops).features.map((f, i) => ({
+    ...f,
+    properties: { ...f.properties, number: String(i + 1), name: `${i + 1}. ${stops[i].name}` },
+  }));
+  if (stops.length < 2) return { type: "FeatureCollection", features: pins };
+  const course: GeoJSON.Feature = {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "LineString", coordinates: stops.map((s) => [s.lng, s.lat]) },
+  };
+  return { type: "FeatureCollection", features: [course, ...pins] };
+}
+
 interface Props {
   sites: Site[];
+  tour: Site[] | null; // stops of the open tour, drawn instead of `sites`
   selected: Site | null;
   position: LatLng | null;
-  theme: Theme;
+  theme: ChartTheme;
   resetKey: number; // bump to fly back to the overview
   onSelect: (id: string | null) => void;
 }
 
-export default function HamburgMap({ sites, selected, position, theme, resetKey, onSelect }: Props) {
+export default function HamburgMap({ sites, tour, selected, position, theme, resetKey, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const styleRef = useRef(theme);
@@ -91,6 +109,37 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
         if (!map.hasImage(id)) map.addImage(id, data, { pixelRatio });
       }
       const p = PALETTE[styleRef.current];
+      if (map.getSource("bearings")) {
+        map.addSource("rose", { type: "geojson", data: { type: "Point", coordinates: ROSE } });
+        map.addLayer({ id: "rose", type: "symbol", source: "rose", maxzoom: 11, layout: { "icon-image": "rose", "icon-allow-overlap": true, "icon-ignore-placement": true } });
+      }
+      map.addSource(TOUR, { type: "geojson", data: tourGeoJSON([]) });
+      map.addLayer({
+        id: "hh-course",
+        type: "line",
+        source: TOUR,
+        filter: ["==", ["geometry-type"], "LineString"],
+        layout: { "line-cap": "round" },
+        paint: { "line-color": p.magenta, "line-width": 2.5, "line-dasharray": [1, 2.2] },
+      });
+      map.addLayer({
+        id: TOUR_PINS,
+        type: "symbol",
+        source: TOUR,
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: {
+          "icon-image": ["concat", "sign-", ["get", "category"]],
+          "icon-allow-overlap": true,
+          // Phones have no room for names; the list below the map has them.
+          "text-field": ["get", window.innerWidth < 768 ? "number" : "name"],
+          "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
+          "text-size": window.innerWidth < 768 ? 17 : 13,
+          "text-variable-anchor": ["top", "bottom", "left", "right"],
+          "text-radial-offset": 1.5,
+          "text-optional": true,
+        },
+        paint: { "text-color": p.ink, "text-halo-color": p.paper, "text-halo-width": 1.6 },
+      });
       map.addLayer({
         id: PINS,
         type: "symbol",
@@ -134,7 +183,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
       const pad = 12; // generous hit area for touch
       const hit = map.queryRenderedFeatures(
         [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]],
-        { layers: [PINS, CLUSTERS] }
+        { layers: [TOUR_PINS, PINS, CLUSTERS] }
       )[0];
       if (!hit) return onSelectRef.current(null);
       if (hit.properties?.id) return onSelectRef.current(hit.properties.id as string);
@@ -146,7 +195,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
         }
       );
     });
-    for (const layer of [PINS, CLUSTERS]) {
+    for (const layer of [TOUR_PINS, PINS, CLUSTERS]) {
       map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
     }
@@ -170,8 +219,25 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
   // Filtering replaces the data, so cluster counts only include visible sites.
   useEffect(() => {
     const source = mapRef.current?.getSource(SOURCE) as mapboxgl.GeoJSONSource | undefined;
-    source?.setData(toGeoJSON(sites));
-  }, [sites, styleVersion]);
+    source?.setData(toGeoJSON(tour ? [] : sites));
+    const course = mapRef.current?.getSource(TOUR) as mapboxgl.GeoJSONSource | undefined;
+    course?.setData(tourGeoJSON(tour ?? []));
+  }, [sites, tour, styleVersion]);
+
+  useEffect(() => {
+    if (!tour) return;
+    const bounds = new mapboxgl.LngLatBounds();
+    for (const s of tour) bounds.extend([s.lng, s.lat]);
+    const free = freeArea();
+    // On phones the list of stops covers the lower part of the map.
+    const narrow = window.innerWidth < 768;
+    if (narrow) free.bottom = window.innerHeight * 0.42;
+    // Mapbox keeps this padding afterwards, so every other move sets its own.
+    mapRef.current?.fitBounds(bounds, {
+      padding: { top: free.top + 30, bottom: free.bottom + 45, left: free.left + 60, right: narrow ? 90 : 60 },
+      duration: 900,
+    });
+  }, [tour]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -186,6 +252,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
     if (!selected) return;
     const narrow = window.innerWidth < 768;
     mapRef.current?.flyTo({
+      padding: freeArea(),
       center: [selected.lng, selected.lat],
       zoom: selected.category === "bundeswehr" ? 11 : 13.5,
       // Keep the pin clear of the bottom sheet (phone) or side panel (desktop).
@@ -195,7 +262,7 @@ export default function HamburgMap({ sites, selected, position, theme, resetKey,
   }, [selected]);
 
   useEffect(() => {
-    if (resetKey) mapRef.current?.flyTo({ ...HOME, duration: 900 });
+    if (resetKey) mapRef.current?.flyTo({ ...HOME, padding: freeArea(), duration: 900 });
   }, [resetKey]);
 
   useEffect(() => {

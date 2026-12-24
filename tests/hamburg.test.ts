@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { distanceKm, filterSites, findSite, nearest, normalize, sectionOf } from "../src/lib/hamburg.ts";
+import { distanceKm, filterSites, findSite, nearest, normalize, sectionOf, tourEstimate, directionsUrl } from "../src/lib/hamburg.ts";
 import type { Site } from "../src/lib/hamburg.ts";
 import { SITES } from "../src/data/hamburg/sites.ts";
+import { TOURS } from "../src/data/hamburg/tours.ts";
 
 const site = (o: Partial<Site>): Site => ({
   id: "x", name: "X", place: "Hamburg", category: "bunker", lat: 53.55, lng: 9.99,
@@ -49,6 +50,24 @@ test("sectionOf: visitable and Bundeswehr sites are today, the rest is history",
   assert.equal(sectionOf(site({ category: "bundeswehr", visit: "nicht" })), "heute");
   assert.equal(sectionOf(site({ visit: "aussen" })), "historisch");
   assert.equal(sectionOf(site({ visit: "nicht" })), "historisch");
+});
+
+test("tours: known stops, no Bundeswehr sites, sensible lengths", () => {
+  assert.equal(new Set(TOURS.map((t) => t.id)).size, TOURS.length);
+  for (const t of TOURS) {
+    const stops = t.stops.map((id) => findSite(SITES, id));
+    assert.ok(stops.length >= 3 && new Set(t.stops).size === stops.length, t.id);
+    for (const s of stops) assert.ok(s && s.category !== "bundeswehr", t.id);
+    const { km } = tourEstimate(stops as Site[], t.mode);
+    assert.ok(km > 0 && km <= (t.mode === "walking" ? 12 : 200), `${t.id} ${km} km`);
+  }
+});
+
+test("directionsUrl keeps the order of the stops", () => {
+  const q = new URL(directionsUrl([A, B, C], "walking")).searchParams;
+  assert.equal(q.get("origin"), `${A.lat},${A.lng}`);
+  assert.equal(q.get("waypoints"), `${B.lat},${B.lng}`);
+  assert.equal(q.get("destination"), `${C.lat},${C.lng}`);
 });
 
 test("dataset: 40 to 80 sites, unique ids, every category used", () => {

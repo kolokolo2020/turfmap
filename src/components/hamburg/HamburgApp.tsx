@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { List, LocateFixed, Maximize, Moon, Search, Sun, X } from "lucide-react";
+import { ArrowLeft, List, LocateFixed, Maximize, Moon, Navigation, Search, Sun, X } from "lucide-react";
 import { SITES } from "@/data/hamburg/sites";
+import { TOURS } from "@/data/hamburg/tours";
 import { useTheme } from "@/hooks/useTheme";
-import { CATEGORIES, SECTIONS, filterSites, findSite, nearest, sectionOf } from "@/lib/hamburg";
-import type { Category, LatLng, Section } from "@/lib/hamburg";
+import { CATEGORIES, SECTIONS, directionsUrl, filterSites, findSite, nearest, sectionOf, tourEstimate } from "@/lib/hamburg";
+import type { Category, LatLng, Section, Tour } from "@/lib/hamburg";
 import HamburgMap from "./HamburgMap";
 import Pegel from "./Pegel";
 import SitePanel from "./SitePanel";
@@ -14,7 +15,17 @@ import Zeichen from "./Zeichen";
 const THIS_YEAR = new Date().getFullYear();
 const KEYS = Object.keys(CATEGORIES) as Category[];
 const SECTION_KEYS = Object.keys(SECTIONS) as Section[];
-const linkedId = () => new URLSearchParams(window.location.search).get("ort");
+const linked = (key: "ort" | "tour") => new URLSearchParams(window.location.search).get(key);
+type View = Section | "touren";
+const findTour = (id: string | null) => TOURS.find((t) => t.id === id) ?? null;
+const stopsOf = (tour: Tour) => tour.stops.flatMap((id) => findSite(SITES, id) ?? []);
+const TOUR_SITES = SITES.filter((s) => TOURS.some((t) => t.stops.includes(s.id)));
+
+function tourLength(tour: Tour) {
+  const { km, hours } = tourEstimate(stopsOf(tour), tour.mode);
+  const time = hours === 1 ? "1 Stunde" : `${hours.toLocaleString("de-DE")} Stunden`;
+  return `${tour.mode === "walking" ? "Zu Fuß" : "Mit dem Auto"}, rund ${km} km, etwa ${time} ${tour.mode === "walking" ? "Gehzeit" : "Fahrzeit"}`;
+}
 
 function formatKm(km: number) {
   return `${km.toLocaleString("de-DE", { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
@@ -23,24 +34,29 @@ function formatKm(km: number) {
 export default function HamburgApp() {
   const { theme, toggleTheme } = useTheme();
   // A shared link opens the section its place belongs to.
-  const [section, setSection] = useState<Section>(() => {
-    const linked = findSite(SITES, linkedId());
-    return linked ? sectionOf(linked) : "heute";
+  const [view, setView] = useState<View>(() => {
+    if (findTour(linked("tour"))) return "touren";
+    const site = findSite(SITES, linked("ort"));
+    return site ? sectionOf(site) : "heute";
   });
+  const [tourId, setTourId] = useState(() => findTour(linked("tour"))?.id ?? null);
   const [category, setCategory] = useState<Category | "alle">("alle");
   const [year, setYear] = useState(THIS_YEAR);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(linkedId);
+  const [selectedId, setSelectedId] = useState(() => linked("ort"));
   const [listOpen, setListOpen] = useState(false);
   const [position, setPosition] = useState<LatLng | null>(null);
   const [notice, setNotice] = useState("");
   const [resetKey, setResetKey] = useState(0);
 
-  const sites = useMemo(() => SITES.filter((s) => sectionOf(s) === section), [section]);
-  const visible = useMemo(() => filterSites(sites, { category, year, query }), [sites, category, year, query]);
+  const touring = view === "touren";
+  const tour = touring ? findTour(tourId) : null;
+  const stops = useMemo(() => (tour ? stopsOf(tour) : null), [tour]);
+  const sites = useMemo(() => (touring ? TOUR_SITES : SITES.filter((s) => sectionOf(s) === view)), [touring, view]);
+  const visible = useMemo(() => stops ?? filterSites(sites, { category, year, query }), [stops, sites, category, year, query]);
   // What each legend row would show under the current year and search.
   const inTime = useMemo(() => filterSites(sites, { category: "alle", year, query }), [sites, year, query]);
-  const other: Section = section === "heute" ? "historisch" : "heute";
+  const other: Section = view === "heute" ? "historisch" : "heute";
   const elsewhere = useMemo(
     () => (query.trim() ? filterSites(SITES, { category: "alle", year: THIS_YEAR, query }).filter((s) => sectionOf(s) === other).length : 0),
     [query, other]
@@ -48,6 +64,7 @@ export default function HamburgApp() {
   // Looked up in the visible set, so filtering a site out also closes its panel.
   const selected = findSite(visible, selectedId);
   const shownId = selected?.id ?? null;
+  const shownTour = tour?.id ?? null;
 
   const rows = useMemo(
     () =>
@@ -68,8 +85,10 @@ export default function HamburgApp() {
     const url = new URL(window.location.href);
     if (shownId) url.searchParams.set("ort", shownId);
     else url.searchParams.delete("ort");
+    if (shownTour) url.searchParams.set("tour", shownTour);
+    else url.searchParams.delete("tour");
     window.history.replaceState(window.history.state, "", url);
-  }, [shownId]);
+  }, [shownId, shownTour]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,7 +100,26 @@ export default function HamburgApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const openView = (next: View) => {
+    setView(next);
+    setTourId(null);
+    setSelectedId(null);
+    setResetKey((k) => k + 1);
+    setCategory("alle");
+    setYear(THIS_YEAR);
+    if (next !== "touren") return;
+    setQuery("");
+    setListOpen(false);
+  };
+
+  const openTour = (id: string | null) => {
+    setTourId(id);
+    setSelectedId(null);
+    if (!id) setResetKey((k) => k + 1);
+  };
+
   const locate = () => {
+    if (touring) openView("heute");
     if (!navigator.geolocation) return setNotice("Dein Browser unterstützt keine Standortsuche.");
     setNotice("Standort wird gesucht …");
     navigator.geolocation.getCurrentPosition(
@@ -107,41 +145,39 @@ export default function HamburgApp() {
     setQuery("");
   };
 
-  const openSection = (next: Section) => {
-    setSection(next);
-    setCategory("alle");
-    setYear(THIS_YEAR);
-  };
 
   const legendRow = (key: Category | "alle", label: string, count: number) => (
-    <button key={key} onClick={() => setCategory(key)} aria-pressed={category === key} aria-label={`${label}, ${count} Orte`}>
+    <button key={key} onClick={() => setCategory(category === key ? "alle" : key)} aria-pressed={category === key} aria-label={`${label}, ${count} Orte`} data-all={key === "alle" || undefined}>
       {key !== "alle" && <Zeichen category={key} />}
       {label}
       <span className="sk-count">{count}</span>
     </button>
   );
 
+  const chart = view === "historisch" ? "alt" : "neu";
+
   return (
-    <>
+    <div className="sk-app" data-chart={chart} data-view={view}>
       <HamburgMap
         sites={visible}
+        tour={stops}
         selected={selected}
         position={position}
-        theme={theme}
+        theme={chart === "alt" ? `${theme}-alt` : theme}
         resetKey={resetKey}
         onSelect={select}
       />
 
-      <Pegel sites={sites} year={year} maxYear={THIS_YEAR} onChange={setYear} />
+      {!touring && <Pegel sites={sites} year={year} maxYear={THIS_YEAR} onChange={setYear} />}
 
       <header className="sk-head">
         <div className="sk-sheet sk-cartouche">
           <h1 className="sk-title">Militärorte in und um Hamburg</h1>
-          <label className="sk-search">
+          <label className="sk-search" data-filled={query !== ""}>
             <Search size={18} aria-hidden="true" />
             <input
               value={query}
-              onChange={(e) => { setQuery(e.target.value); setListOpen(true); setNotice(""); }}
+              onChange={(e) => { if (touring) openView("heute"); setQuery(e.target.value); setListOpen(true); setNotice(""); }}
               placeholder="Ort oder Stadt suchen"
               aria-label="Ort oder Stadt suchen"
             />
@@ -149,19 +185,22 @@ export default function HamburgApp() {
           </label>
           <div role="group" aria-label="Abschnitt" className="sk-sections">
             {SECTION_KEYS.map((k) => (
-              <button key={k} onClick={() => openSection(k)} aria-pressed={section === k}>{SECTIONS[k]}</button>
+              <button key={k} onClick={() => openView(k)} aria-pressed={view === k}>{SECTIONS[k]}</button>
             ))}
+            <button onClick={() => openView("touren")} aria-pressed={touring}>Touren</button>
           </div>
-          <div role="group" aria-label="Kategorie" className="sk-legend">
+          {!touring && <div role="group" aria-label="Kategorie" className="sk-legend">
             {legendRow("alle", "Alle", inTime.length)}
             {KEYS.filter((k) => sites.some((s) => s.category === k)).map((k) => legendRow(k, CATEGORIES[k].label, inTime.filter((s) => s.category === k).length))}
-          </div>
+          </div>}
         </div>
 
         <div className="sk-tools">
-          <button onClick={() => { setListOpen((o) => !o); setSelectedId(null); }} aria-label="Liste anzeigen" title="Liste anzeigen" aria-expanded={listOpen} className="sk-round">
-            <List size={18} />
-          </button>
+          {!touring && (
+            <button onClick={() => { setListOpen((o) => !o); setSelectedId(null); }} aria-label="Liste anzeigen" title="Liste anzeigen" aria-expanded={listOpen} className="sk-round">
+              <List size={18} />
+            </button>
+          )}
           <button onClick={locate} aria-label="Orte in meiner Nähe" title="Orte in meiner Nähe" className="sk-round">
             <LocateFixed size={18} />
           </button>
@@ -180,7 +219,45 @@ export default function HamburgApp() {
           </p>
         )}
 
-        {listOpen && (
+        {touring && (
+          <section aria-label="Touren" className="sk-sheet sk-list sk-tour">
+            {tour && stops ? (
+              <>
+                <div className="sk-tour-head">
+                  <button onClick={() => openTour(null)} className="sk-link"><ArrowLeft size={16} />Alle Touren</button>
+                  <h2 className="sk-title">{tour.name}</h2>
+                  <p className="sk-soft">{tourLength(tour)} (geschätzt)</p>
+                  <p>{tour.intro}</p>
+                  <a className="sk-button" href={directionsUrl(stops, tour.mode)} target="_blank" rel="noopener noreferrer">
+                    <Navigation size={16} />Route in Google Maps
+                  </a>
+                </div>
+                <ol>
+                  {stops.map((s, i) => (
+                    <li key={s.id}>
+                      <button onClick={() => select(s.id)} aria-current={s.id === shownId || undefined}>
+                        <span className="sk-number">{i + 1}</span>
+                        <span><strong>{s.name}</strong><small>{s.place}</small></span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <ul>
+                {TOURS.map((t) => (
+                  <li key={t.id}>
+                    <button onClick={() => openTour(t.id)}>
+                      <span><strong>{t.name}</strong><small>{t.stops.length} Stationen. {tourLength(t)}</small></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {listOpen && !touring && (
           <section aria-label="Orte" className="sk-sheet sk-list">
             {rows.length === 0 ? (
               <div className="sk-list-head">
@@ -194,7 +271,7 @@ export default function HamburgApp() {
             )}
             {elsewhere > 0 && (
               <p className="sk-list-head">
-                <button onClick={() => openSection(other)} className="sk-link">
+                <button onClick={() => openView(other)} className="sk-link">
                   {elsewhere} {elsewhere === 1 ? "Treffer" : "weitere Treffer"} unter „{SECTIONS[other]}“
                 </button>
               </p>
@@ -214,7 +291,14 @@ export default function HamburgApp() {
         )}
       </header>
 
-      {selected && <SitePanel key={selected.id} site={selected} onClose={() => setSelectedId(null)} />}
-    </>
+      {selected && (
+        <SitePanel
+          key={selected.id}
+          site={selected}
+          stop={stops ? { number: stops.indexOf(selected) + 1, total: stops.length, onGo: (n) => select(stops[n - 1].id) } : undefined}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
+    </div>
   );
 }

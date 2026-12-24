@@ -2,12 +2,18 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Check, Navigation, PersonStanding, Share2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Navigation, PersonStanding, Share2, X } from "lucide-react";
 import { CATEGORIES, VISIT_LABELS } from "@/lib/hamburg";
 import type { Site } from "@/lib/hamburg";
 import Zeichen from "./Zeichen";
 
-export default function SitePanel({ site, onClose }: { site: Site; onClose: () => void }) {
+interface Props {
+  site: Site;
+  stop?: { number: number; total: number; onGo: (number: number) => void }; // set while a tour is open
+  onClose: () => void;
+}
+
+export default function SitePanel({ site, stop, onClose }: Props) {
   const [imgFailed, setImgFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const active = site.category === "bundeswehr";
@@ -40,6 +46,14 @@ export default function SitePanel({ site, onClose }: { site: Site; onClose: () =
           <p className="sk-kind"><Zeichen category={site.category} />{CATEGORIES[site.category].one}</p>
           <h2 className="sk-title">{site.name}</h2>
         </div>
+
+        {stop && (
+          <div className="sk-stop">
+            <button className="sk-round" aria-label="Vorige Station" disabled={stop.number === 1} onClick={() => stop.onGo(stop.number - 1)}><ArrowLeft size={18} /></button>
+            <span>Station {stop.number} von {stop.total}</span>
+            <button className="sk-round" aria-label="Nächste Station" disabled={stop.number === stop.total} onClick={() => stop.onGo(stop.number + 1)}><ArrowRight size={18} /></button>
+          </div>
+        )}
 
         <p>{site.summary}</p>
 

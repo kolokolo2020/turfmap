@@ -20,6 +20,14 @@ export interface Site {
   image?: { src: string; credit: string; page: string };
 }
 
+export interface Tour {
+  id: string;
+  name: string;
+  intro: string;
+  mode: "walking" | "driving";
+  stops: string[]; // site ids, in order
+}
+
 export interface LatLng {
   lat: number;
   lng: number;
@@ -92,6 +100,25 @@ export function nearest(sites: Site[], pos: LatLng, limit: number): { site: Site
     .map((site) => ({ site, km: distanceKm(pos, site) }))
     .sort((a, b) => a.km - b.km)
     .slice(0, limit);
+}
+
+// Straight lines between the stops, stretched by a typical detour factor.
+export function tourEstimate(stops: LatLng[], mode: Tour["mode"]): { km: number; hours: number } {
+  const line = stops.slice(1).reduce((sum, s, i) => sum + distanceKm(stops[i], s), 0);
+  const km = Math.round(line * 1.3);
+  return { km, hours: Math.max(0.5, Math.round((km / (mode === "walking" ? 4.5 : 55)) * 2) / 2) };
+}
+
+export function directionsUrl(stops: LatLng[], mode: Tour["mode"]): string {
+  const at = (s: LatLng) => `${s.lat},${s.lng}`;
+  const q = new URLSearchParams({
+    api: "1",
+    origin: at(stops[0]),
+    destination: at(stops[stops.length - 1]),
+    waypoints: stops.slice(1, -1).map(at).join("|"),
+    travelmode: mode,
+  });
+  return `https://www.google.com/maps/dir/?${q}`;
 }
 
 export function findSite(sites: Site[], id: string | null): Site | null {

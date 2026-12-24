@@ -60,6 +60,10 @@ export default function DesignPage() {
           <Swatches theme="light" />
           <p style={{ marginTop: 24 }}>Nachtkarte, gedimmt wie die Anzeige auf einer Schiffsbrücke.</p>
           <Swatches theme="dark" />
+          <p style={{ marginTop: 24 }}>Alte Karte für die historischen Orte: vergilbtes Papier, braune Tusche und die Kurslinien einer Windrose.</p>
+          <Swatches theme="light-alt" />
+          <p style={{ marginTop: 24 }}>Alte Karte bei Nacht.</p>
+          <Swatches theme="dark-alt" />
         </section>
 
         <section>
