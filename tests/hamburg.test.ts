@@ -70,3 +70,12 @@ test("dataset: active Bundeswehr sites are coarse and carry no photo", () => {
     assert.equal(s.visit, "nicht", s.id);
   }
 });
+
+test("dataset: every photo names its author, licence and file page", () => {
+  for (const s of SITES) {
+    if (!s.image) continue;
+    assert.match(s.image.src, /^https:\/\/(upload|thumb)\.wikimedia\.org\//, s.id);
+    assert.match(s.image.credit, /^.+, (gemeinfrei|CC |GFDL )/, s.id);
+    assert.match(s.image.page, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/, s.id);
+  }
+});

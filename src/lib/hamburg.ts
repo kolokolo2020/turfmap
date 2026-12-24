@@ -16,7 +16,7 @@ export interface Site {
   today: string;     // current use
   visit: Visit;
   source: string;
-  image?: { src: string; credit: string };
+  image?: { src: string; credit: string; page: string };
 }
 
 export interface LatLng {
@@ -41,7 +41,7 @@ export const CATEGORIES: Record<Category, { label: string; one: string }> = {
 export const VISIT_LABELS: Record<Visit, string> = {
   offen: "Besuch möglich, Öffnungszeiten vorher prüfen",
   aussen: "Nur von außen oder im Gelände zu sehen",
-  nicht: "Kein öffentlicher Zugang",
+  nicht: "Kein Besuchsziel, nicht frei zugänglich",
 };
 
 export const MIN_YEAR = 1900;

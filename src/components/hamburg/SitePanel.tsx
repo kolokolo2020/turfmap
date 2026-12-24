@@ -72,7 +72,7 @@ export default function SitePanel({ site, onClose }: { site: Site; onClose: () =
           {site.image && !imgFailed && (
             <>
               <br />
-              <a className="sk-link" href={site.image.credit} target="_blank" rel="noopener noreferrer">Urheber und Lizenz des Fotos</a>
+              <a className="sk-link" href={site.image.page} target="_blank" rel="noopener noreferrer">Foto: {site.image.credit}</a>
             </>
           )}
         </p>
