@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { distanceKm, filterSites, findSite, nearest, normalize } from "../src/lib/hamburg.ts";
+import { distanceKm, filterSites, findSite, nearest, normalize, sectionOf } from "../src/lib/hamburg.ts";
 import type { Site } from "../src/lib/hamburg.ts";
 import { SITES } from "../src/data/hamburg/sites.ts";
 
@@ -42,6 +42,13 @@ test("findSite tolerates missing and unknown ids", () => {
   assert.equal(findSite(ALL, "b"), B);
   assert.equal(findSite(ALL, "nope"), null);
   assert.equal(findSite(ALL, null), null);
+});
+
+test("sectionOf: visitable and Bundeswehr sites are today, the rest is history", () => {
+  assert.equal(sectionOf(site({ visit: "offen" })), "heute");
+  assert.equal(sectionOf(site({ category: "bundeswehr", visit: "nicht" })), "heute");
+  assert.equal(sectionOf(site({ visit: "aussen" })), "historisch");
+  assert.equal(sectionOf(site({ visit: "nicht" })), "historisch");
 });
 
 test("dataset: 40 to 80 sites, unique ids, every category used", () => {

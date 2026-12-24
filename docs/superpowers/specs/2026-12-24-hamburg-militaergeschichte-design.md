@@ -5,7 +5,8 @@
 ## Ziele
 - Eigene deutschsprachige Seite `/hamburg` mit eigenem Look; die Musik-Karte auf `/` bleibt unverändert.
 - Hamburg plus rund 100 km Umkreis, zum Start 40 bis 60 Orte.
-- Kategorien: Bunker, Museen, Bundeswehr, Historisch, Gedenkorte.
+- Zwei Abschnitte: „Heute“ (besuchbare Orte und die bekannten Bundeswehr-Standorte) und „Historische Orte“ (alles Vergangene).
+- Kategorien: Bunker, Museen, Bundeswehr, Schauplätze, Gedenkorte.
 - Pro Ort: Geschichte, Zeitraum, heutige Nutzung, Besuchbarkeit, Quelle; Foto, wo eines frei verfügbar ist.
 - Suche, Kategorie-Filter, Zeitregler (1900 bis heute), „in meiner Nähe“, Hell/Dunkel, Handy-Ansicht, teilbare Links.
 

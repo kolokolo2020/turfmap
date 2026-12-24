@@ -64,7 +64,7 @@ export default function DesignPage() {
 
         <section>
           <h2 className="sk-title">Zeichen</h2>
-          <p>Jede Kategorie ist schon an der Form zu erkennen. Historische Orte tragen den Grundriss einer Sternschanze.</p>
+          <p>Jede Kategorie ist schon an der Form zu erkennen. Schauplätze tragen den Grundriss einer Sternschanze.</p>
           <ul className="sk-signs">
             {(Object.keys(CATEGORIES) as Category[]).map((c) => (
               <li key={c}><Zeichen category={c} size={48} />{CATEGORIES[c].label}</li>

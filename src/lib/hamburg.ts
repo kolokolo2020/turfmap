@@ -1,4 +1,5 @@
 export type Category = "bunker" | "museum" | "bundeswehr" | "historisch" | "gedenkort";
+export type Section = "heute" | "historisch";
 export type Visit = "offen" | "aussen" | "nicht";
 
 export interface Site {
@@ -34,7 +35,7 @@ export const CATEGORIES: Record<Category, { label: string; one: string }> = {
   bunker: { label: "Bunker", one: "Bunker" },
   museum: { label: "Museen", one: "Museum" },
   bundeswehr: { label: "Bundeswehr", one: "Bundeswehr-Standort" },
-  historisch: { label: "Historisch", one: "Historischer Ort" },
+  historisch: { label: "Schauplätze", one: "Schauplatz" },
   gedenkort: { label: "Gedenkorte", one: "Gedenkort" },
 };
 
@@ -43,6 +44,17 @@ export const VISIT_LABELS: Record<Visit, string> = {
   aussen: "Nur von außen oder im Gelände zu sehen",
   nicht: "Kein Besuchsziel, nicht frei zugänglich",
 };
+
+export const SECTIONS: Record<Section, string> = {
+  heute: "Heute",
+  historisch: "Historische Orte",
+};
+
+// "Heute" holds places people can visit now plus the publicly known Bundeswehr
+// sites. Everything else is a place of the past.
+export function sectionOf(s: Site): Section {
+  return s.visit === "offen" || s.category === "bundeswehr" ? "heute" : "historisch";
+}
 
 export const MIN_YEAR = 1900;
 
