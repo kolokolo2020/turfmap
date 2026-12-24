@@ -1,0 +1,72 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { distanceKm, filterSites, findSite, nearest, normalize } from "../src/lib/hamburg.ts";
+import type { Site } from "../src/lib/hamburg.ts";
+import { SITES } from "../src/data/hamburg/sites.ts";
+
+const site = (o: Partial<Site>): Site => ({
+  id: "x", name: "X", place: "Hamburg", category: "bunker", lat: 53.55, lng: 9.99,
+  from: 1940, era: "1940", summary: "", today: "", visit: "aussen", source: "https://example.org", ...o,
+});
+
+const A = site({ id: "a", name: "Flakbunker Feldstraße", from: 1942 });
+const B = site({ id: "b", name: "Schloss", place: "Glückstadt", category: "historisch", from: 1617, lat: 53.79, lng: 9.42 });
+const C = site({ id: "c", name: "Museum", category: "museum", from: 1983 });
+const ALL = [A, B, C];
+const base = { category: "alle" as const, year: 2026, query: "" };
+
+test("normalize folds umlauts, ß and case", () => {
+  assert.equal(normalize("Glückstadt Straße"), normalize("glueckstadt STRASSE"));
+});
+
+test("filterSites filters by category, year and query together", () => {
+  assert.deepEqual(filterSites(ALL, base), ALL);
+  assert.deepEqual(filterSites(ALL, { ...base, category: "museum" }), [C]);
+  assert.deepEqual(filterSites(ALL, { ...base, year: 1942 }), [A, B]);
+  assert.deepEqual(filterSites(ALL, { ...base, year: 1900 }), [B]);
+  assert.deepEqual(filterSites(ALL, { ...base, query: "  glueckstadt " }), [B]);
+  assert.deepEqual(filterSites(ALL, { ...base, query: "feldstrasse flak" }), [A]);
+  assert.deepEqual(filterSites(ALL, { ...base, query: "gibtsnicht" }), []);
+});
+
+test("distanceKm and nearest order by distance", () => {
+  const d = distanceKm({ lat: 53.55, lng: 9.99 }, { lat: 53.87, lng: 10.69 }); // Lübeck
+  assert.ok(d > 55 && d < 62, String(d));
+  const r = nearest(ALL, { lat: 53.79, lng: 9.42 }, 2);
+  assert.equal(r.length, 2);
+  assert.equal(r[0].site.id, "b");
+  assert.ok(r[0].km < 0.1);
+});
+
+test("findSite tolerates missing and unknown ids", () => {
+  assert.equal(findSite(ALL, "b"), B);
+  assert.equal(findSite(ALL, "nope"), null);
+  assert.equal(findSite(ALL, null), null);
+});
+
+test("dataset: 40 to 60 sites, unique ids, every category used", () => {
+  assert.ok(SITES.length >= 40 && SITES.length <= 60, String(SITES.length));
+  assert.equal(new Set(SITES.map((s) => s.id)).size, SITES.length);
+  assert.equal(new Set(SITES.map((s) => s.category)).size, 5);
+});
+
+test("dataset: every site is complete, sourced and inside the area", () => {
+  for (const s of SITES) {
+    assert.match(s.id, /^[a-z0-9-]+$/, s.id);
+    assert.match(s.source, /^https:\/\//, s.id);
+    assert.ok(s.summary.length > 40 && s.today.length > 5 && s.era, s.id);
+    assert.ok(s.from > 700 && s.from <= 2026, s.id);
+    assert.ok(distanceKm(s, { lat: 53.55, lng: 9.99 }) <= 110, s.id);
+  }
+});
+
+test("dataset: active Bundeswehr sites are coarse and carry no photo", () => {
+  const active = SITES.filter((s) => s.category === "bundeswehr");
+  assert.ok(active.length > 0);
+  for (const s of active) {
+    assert.equal(s.lat, Math.round(s.lat * 100) / 100, s.id);
+    assert.equal(s.lng, Math.round(s.lng * 100) / 100, s.id);
+    assert.equal(s.image, undefined, s.id);
+    assert.equal(s.visit, "nicht", s.id);
+  }
+});

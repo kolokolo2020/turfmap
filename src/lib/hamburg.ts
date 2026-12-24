@@ -1,0 +1,87 @@
+export type Category = "bunker" | "museum" | "bundeswehr" | "historisch" | "gedenkort";
+export type Visit = "offen" | "aussen" | "nicht";
+
+export interface Site {
+  id: string;
+  name: string;
+  place: string;
+  category: Category;
+  // Active Bundeswehr sites are deliberately rounded to 2 decimals (~1 km)
+  // and never carry a photo, route or Street View link.
+  lat: number;
+  lng: number;
+  from: number;      // first relevant year — drives the time slider
+  era: string;       // human-readable period
+  summary: string;
+  today: string;     // current use
+  visit: Visit;
+  source: string;
+  image?: { src: string; credit: string };
+}
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export interface SiteFilter {
+  category: Category | "alle";
+  year: number;
+  query: string;
+}
+
+export const CATEGORIES: Record<Category, { label: string; color: string }> = {
+  bunker: { label: "Bunker", color: "#e0a53a" },
+  museum: { label: "Museen", color: "#4fa3d9" },
+  bundeswehr: { label: "Bundeswehr", color: "#7fa650" },
+  historisch: { label: "Historisch", color: "#c9784a" },
+  gedenkort: { label: "Gedenkorte", color: "#a99bd6" },
+};
+
+export const VISIT_LABELS: Record<Visit, string> = {
+  offen: "Besuch möglich, Öffnungszeiten vorher prüfen",
+  aussen: "Nur von außen oder im Gelände zu sehen",
+  nicht: "Kein öffentlicher Zugang",
+};
+
+export const MIN_YEAR = 1900;
+
+// Lets "glueckstadt" and "strasse" match "Glückstadt" and "Straße".
+export function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .trim();
+}
+
+export function distanceKm(a: LatLng, b: LatLng): number {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+export function filterSites(sites: Site[], { category, year, query }: SiteFilter): Site[] {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  return sites.filter((s) => {
+    if (category !== "alle" && s.category !== category) return false;
+    if (s.from > year) return false;
+    const text = normalize(`${s.name} ${s.place} ${CATEGORIES[s.category].label}`);
+    return words.every((w) => text.includes(w));
+  });
+}
+
+export function nearest(sites: Site[], pos: LatLng, limit: number): { site: Site; km: number }[] {
+  return sites
+    .map((site) => ({ site, km: distanceKm(pos, site) }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, limit);
+}
+
+export function findSite(sites: Site[], id: string | null): Site | null {
+  return sites.find((s) => s.id === id) ?? null;
+}
